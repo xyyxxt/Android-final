@@ -25,11 +25,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.androidfinal.record.RecordViewModel
 import com.example.androidfinal.task.TaskViewModel
 import com.example.androidfinal.timer.PomodoroViewModel
 import com.example.androidfinal.timer.TimerPhase
 import com.example.androidfinal.timer.TimerStatus
 import com.example.androidfinal.ui.plates.PlaceholderScreen
+import com.example.androidfinal.ui.stats.StatsScreen
 import com.example.androidfinal.ui.task.TaskScreen
 import com.example.androidfinal.ui.timer.TimerScreen
 
@@ -51,6 +53,7 @@ fun AppShell(pomodoroViewModel: PomodoroViewModel) {
     // 任务 ViewModel 提升到这里，专注页也能显示当前关联任务的名称，
     // 同时保证切 tab 时任务数据不会重复加载。
     val taskViewModel: TaskViewModel = viewModel()
+    val recordViewModel: RecordViewModel = viewModel()
     val tasks by taskViewModel.tasks.collectAsState()
     val selectedTaskTitle = tasks
         .firstOrNull { it.id == snapshot.taskId && !it.isCompleted }
@@ -92,11 +95,9 @@ fun AppShell(pomodoroViewModel: PomodoroViewModel) {
                     pomodoroViewModel = pomodoroViewModel,
                     viewModel = taskViewModel
                 )
-                2 -> PlaceholderScreen(
-                    title = "统计",
-                    description = "记录与统计：今日 / 本周 / 本月番茄数、图表、连续天数。\n\n" +
-                        "成员 C 在这里换成自己的统计页面。\n" +
-                        "用 PomodoroHolder.addEventListener 监听 FocusCompleted 写入记录。"
+                2 -> StatsScreen(
+                    recordViewModel = recordViewModel,
+                    tasks = tasks
                 )
                 3 -> PlaceholderScreen(
                     title = "设置",
