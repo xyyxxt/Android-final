@@ -29,11 +29,17 @@ class PomodoroViewModel : ViewModel() {
         private set
 
     private val listener: (TimerSnapshot) -> Unit = { _snapshot.value = it }
+    private val failureListener: () -> Unit = { _failureDialog.value = true }
+    private val readyCallback: () -> Unit = { onServiceReady() }
     private var applicationContext: Context? = null
+    private var attached = false
 
     fun attach(context: Context) {
+        if (attached) return
+        attached = true
         applicationContext = context.applicationContext
         PomodoroHolder.addSnapshotListener(listener)
+        PomodoroHolder.addReadyCallback(readyCallback)
         FocusFailureBus.subscribe(failureListener)
         PomodoroHolder.bind(context)
         PomodoroHolder.service?.let {
@@ -44,8 +50,6 @@ class PomodoroViewModel : ViewModel() {
             _failureDialog.value = true
         }
     }
-
-    private val failureListener: () -> Unit = { _failureDialog.value = true }
 
     fun onServiceReady() {
         PomodoroHolder.service?.let {
@@ -59,8 +63,12 @@ class PomodoroViewModel : ViewModel() {
     }
 
     fun detach() {
+        if (!attached) return
+        attached = false
         PomodoroHolder.removeSnapshotListener(listener)
+        PomodoroHolder.removeReadyCallback(readyCallback)
         FocusFailureBus.unsubscribe(failureListener)
+        applicationContext = null
     }
 
     /** 从后台回到前台时再检查一次失败标记（防止 Service 判失败时 UI 不在前台）。 */

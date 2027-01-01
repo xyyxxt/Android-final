@@ -23,7 +23,6 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -37,13 +36,12 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.example.androidfinal.timer.PomodoroHolder
 import com.example.androidfinal.timer.PomodoroService
 import com.example.androidfinal.timer.PomodoroViewModel
 import com.example.androidfinal.timer.TimerPhase
@@ -59,23 +57,15 @@ import kotlinx.coroutines.delay
  */
 @Composable
 fun TimerScreen(
-    viewModel: PomodoroViewModel = viewModel()
+    viewModel: PomodoroViewModel = viewModel(),
+    selectedTaskTitle: String? = null
 ) {
-    val context = LocalContext.current
     val snapshot by viewModel.snapshot.collectAsState()
     val failureDialog by viewModel.failureDialog.collectAsState()
     val settings by viewModel.settings.collectAsState()
     var showSettings by remember { mutableStateOf(false) }
-
-    DisposableEffect(context) {
-        viewModel.attach(context)
-        val ready = { viewModel.onServiceReady() }
-        PomodoroHolder.addReadyCallback(ready)
-        onDispose {
-            PomodoroHolder.removeReadyCallback(ready)
-            viewModel.detach()
-        }
-    }
+    val focusRunning =
+        snapshot.status == TimerStatus.RUNNING && snapshot.phase == TimerPhase.FOCUS
 
     // 每 250ms 推一次当前时间，让 UI 重算剩余时间；通知由 Service 每秒更新。
     LaunchedEffect(Unit) {
@@ -102,7 +92,10 @@ fun TimerScreen(
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Text("番茄专注", style = MaterialTheme.typography.titleLarge)
-            TextButton(onClick = { showSettings = !showSettings }) {
+            TextButton(
+                onClick = { showSettings = !showSettings },
+                enabled = !focusRunning
+            ) {
                 Text(if (showSettings) "返回" else "设置")
             }
         }
@@ -171,6 +164,19 @@ fun TimerScreen(
             text = "本轮已完成 ${snapshot.completedFocusInCycle} / 4 颗专注",
             style = MaterialTheme.typography.bodyMedium
         )
+        Spacer(Modifier.height(4.dp))
+        Text(
+            text = selectedTaskTitle?.let { "当前任务：$it" } ?: "未关联任务",
+            style = MaterialTheme.typography.bodyMedium,
+            color = if (selectedTaskTitle == null) {
+                MaterialTheme.colorScheme.onSurfaceVariant
+            } else {
+                MaterialTheme.colorScheme.primary
+            },
+            textAlign = TextAlign.Center,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis
+        )
         Spacer(Modifier.height(24.dp))
 
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -198,7 +204,7 @@ fun TimerScreen(
 
         Spacer(Modifier.height(12.dp))
         Text(
-            text = "专注中离开 App 会判本次失败，不写入记录",
+            text = "严格模式：专注中返回键已锁定；离开 App 会判本次失败，不写入记录",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center
@@ -209,8 +215,8 @@ fun TimerScreen(
     if (failureDialog) {
         AlertDialog(
             onDismissRequest = {},
-            title = { Text("本次专注已失败") },
-            text = { Text("你在专注期间离开了 App，本次专注不写入记录，轮次已清零。") },
+            title = { Text("专注中") },
+            text = { Text("检测到你在专注期间离开了 App，本次专注已失败，不写入记录，轮次已清零。") },
             confirmButton = {
                 TextButton(onClick = { viewModel.dismissFailureDialog() }) {
                     Text("知道了")

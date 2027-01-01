@@ -14,6 +14,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -24,32 +25,44 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.androidfinal.task.TaskViewModel
 import com.example.androidfinal.timer.PomodoroViewModel
 import com.example.androidfinal.timer.TimerPhase
 import com.example.androidfinal.timer.TimerStatus
 import com.example.androidfinal.ui.plates.PlaceholderScreen
+import com.example.androidfinal.ui.task.TaskScreen
 import com.example.androidfinal.ui.timer.TimerScreen
 
 /**
  * 底部导航容器。
  *
- * 目前「专注」页是成员 A 的番茄钟；
- * 「任务 / 统计 / 设置」是留给成员 B/C/D 的占位页面，
- * 把对应的 [PlaceholderScreen] 换成自己的 Composable 即可。
+ * 「专注」页是成员 A 的番茄钟，「任务」页是成员 B 的任务清单；
+ * 「统计 / 设置」仍保留给成员 C/D 替换占位页面。
  *
- * 专注锁（软锁）要求：专注进行中隐藏底部导航、禁用设置入口。
- * 如果成员 D 实现软锁，可以在 [AppShell] 里读取
- * PomodoroHolder.timer?.snapshot() 的 status，在 RUNNING 时隐藏底部导航。
+ * 严格模式（专注锁）：
+ *  - 专注进行中隐藏底部导航，并强制回到专注页；
+ *  - 返回键拦截与“专注中”弹窗由 MainActivity 统一处理；
+ *  - 专注页里的设置入口也会禁用。
  */
 @Composable
-fun AppShell() {
+fun AppShell(pomodoroViewModel: PomodoroViewModel) {
     var selectedTab by rememberSaveable { mutableStateOf(0) }
-    // 在 AppShell 统一创建，切 tab 回来时不会重复创建 / 重新绑定。
-    val pomodoroViewModel: PomodoroViewModel = viewModel()
     val snapshot by pomodoroViewModel.snapshot.collectAsState()
-    // 专注进行中隐藏底部导航（专注锁软锁要求），避免边专注边切其他 tab。
+    // 任务 ViewModel 提升到这里，专注页也能显示当前关联任务的名称，
+    // 同时保证切 tab 时任务数据不会重复加载。
+    val taskViewModel: TaskViewModel = viewModel()
+    val tasks by taskViewModel.tasks.collectAsState()
+    val selectedTaskTitle = tasks
+        .firstOrNull { it.id == snapshot.taskId && !it.isCompleted }
+        ?.title
+    // 专注进行中隐藏底部导航，避免边专注边切其他 tab。
     val lockNavigation =
         snapshot.status == TimerStatus.RUNNING && snapshot.phase == TimerPhase.FOCUS
+
+    // 如果休息结束自动开始下一颗专注时用户恰好停在别的 tab，立刻拉回专注页。
+    LaunchedEffect(lockNavigation) {
+        if (lockNavigation) selectedTab = 0
+    }
 
     Scaffold(
         bottomBar = {
@@ -71,12 +84,13 @@ fun AppShell() {
     ) { innerPadding ->
         Box(modifier = Modifier.padding(innerPadding)) {
             when (selectedTab) {
-                0 -> TimerScreen(viewModel = pomodoroViewModel)
-                1 -> PlaceholderScreen(
-                    title = "任务",
-                    description = "任务清单：添加 / 编辑 / 删除、预计番茄数、标记完成。\n\n" +
-                        "成员 B/D 在这里换成自己的任务页面。\n" +
-                        "页面里可用 PomodoroHolder.timer?.selectTask(taskId) 关联任务。"
+                0 -> TimerScreen(
+                    viewModel = pomodoroViewModel,
+                    selectedTaskTitle = selectedTaskTitle
+                )
+                1 -> TaskScreen(
+                    pomodoroViewModel = pomodoroViewModel,
+                    viewModel = taskViewModel
                 )
                 2 -> PlaceholderScreen(
                     title = "统计",
